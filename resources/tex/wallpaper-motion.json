@@ -1,0 +1,36 @@
+{
+  "canvas": [
+    1920,
+    1080
+  ],
+  "atlas_layout": [
+    {
+      "name": "character_centre",
+      "source_x": 250,
+      "width": 1280,
+      "atlas_x": 0
+    },
+    {
+      "name": "left_background",
+      "source_x": 0,
+      "width": 250,
+      "atlas_x": 1280
+    },
+    {
+      "name": "right_background",
+      "source_x": 1530,
+      "width": 390,
+      "atlas_x": 1530
+    }
+  ],
+  "fps": 24.0,
+  "source_loop": {
+    "start": 164,
+    "end_exclusive": 278,
+    "frames": 114
+  },
+  "bridge_frames": 8,
+  "loop_frames": 122,
+  "loop_seconds": 5.083333333333333,
+  "seam": "optical-flow bridge from last source frame back to the first"
+}

@@ -1,0 +1,7 @@
+// Source-video wallpaper assets. The still is the clean base frame; the MP4
+// contains only the moving character crop and is decoded into a D3D11 texture.
+#include <windows.h>
+
+101 RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/fonts/YuanHei-Lite-Regular.ttf"
+104 RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/tex/wallpaper-base.jpg"
+105 RCDATA "@CMAKE_CURRENT_SOURCE_DIR@/resources/tex/wallpaper-motion.mp4"
