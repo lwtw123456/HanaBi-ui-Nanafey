@@ -215,6 +215,186 @@ bool Segment(UiCtx& c, int id, Rc r, int& sel, const char* const* items, int n) 
     return held;
 }
 
+void CloseSelect(UiCtx& c) {
+    c.openSelectId = UiCtx::kNoId;
+    c.selectHover = -1;
+    c.selectTarget = nullptr;
+    c.selectSeen = false;
+    c.selectScroll = 0.f;
+    c.selectItems.clear();
+    c.selectCount = 0;
+}
+
+void Select(UiCtx& c, int id, Rc r, int& sel, const char* const* items, int n) {
+    if (id == UiCtx::kNoId || r.w() <= 1.f || r.h() <= 1.f || n <= 0) return;
+    sel = std::clamp(sel, 0, n - 1);
+    WState& w = c.St(id);
+    const bool isOpen = c.openSelectId == id;
+    const bool over = c.HitClipHas(c.mouse) && r.Has(c.mouse);
+    if (isOpen) {
+        c.selectSeen = true;
+        c.selectBox = r;
+        c.selectTarget = &sel;
+        c.selectCount = n;
+        c.selectValue = sel;
+        c.selectItems.clear();
+        c.selectItems.reserve(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            c.selectItems.emplace_back(items && items[i] ? items[i] : "");
+        }
+    } else if (c.openSelectId == UiCtx::kNoId && c.interactive && over && c.pressed) {
+        c.openSelectId = id;
+        c.selectSeen = true;
+        c.selectBox = r;
+        c.selectTarget = &sel;
+        c.selectCount = n;
+        c.selectValue = sel;
+        c.selectHover = -1;
+        c.selectScroll = 0.f;
+        c.selectItems.clear();
+        c.selectItems.reserve(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            c.selectItems.emplace_back(items && items[i] ? items[i] : "");
+        }
+        c.pressed = false;
+    }
+    const bool openNow = c.openSelectId == id;
+    const bool hovered = c.openSelectId == UiCtx::kNoId && c.interactive && over;
+    w.hov.Target((hovered || openNow) ? 1.f : 0.f);
+    w.hov.Update(c.dt);
+    const float hv = w.hov.V();
+    const float rad = c.Px(10.f);
+    const ImU32 accent = c.C(c.sk.accent);
+    const ImU32 fill0 = openNow ? paint::MixI(c.C(c.sk.field0), c.C(c.sk.accentSoft), .55f)
+                                : paint::MixI(c.C(c.sk.field0), c.C(c.sk.accentSoft), .25f * hv);
+    const ImU32 fill1 = openNow ? paint::MixI(c.C(c.sk.field1), c.C(c.sk.accentSoft), .45f)
+                                : paint::MixI(c.C(c.sk.field1), c.C(c.sk.accentSoft), .20f * hv);
+    paint::Shadow(c.dl, r.a, r.b, rad, Fade(c.C(c.sk.shadow), .12f), c.Px(2.f), c.Px(8.f), .5f);
+    paint::FillGrad(c.dl, r.a, r.b, rad, fill0, fill1);
+    const ImU32 edge = openNow ? accent
+                               : (hv > .01f ? Fade(accent, .55f * hv) : c.C(c.sk.fieldStroke));
+    paint::Stroke(c.dl, r.a, r.b, rad, edge, 1.f);
+    if (openNow) {
+        paint::GlowEllipse(c.dl, r.c(), r.w() * .52f, r.h() * .72f, Fade(accent, .12f), 3);
+    }
+    const float pad = c.Px(12.f);
+    const float maxTextW = r.w() - pad * 2.f - c.Px(22.f);
+    const char* shown = (sel >= 0 && sel < n && items && items[sel]) ? items[sel] : "";
+    if (maxTextW > 1.f) {
+        paint::TextClip(c.dl, c.fSm, c.Fs(12.5f),
+                        ImVec2(r.a.x + pad, r.c().y + c.Px(.5f)), maxTextW,
+                        c.C(openNow ? c.sk.text : c.sk.text2), shown);
+    }
+    paint::DrawIcon(c.dl, paint::ICON_CHEVRON, ImVec2(r.b.x - c.Px(15.f), r.c().y),
+                    c.Px(10.f), openNow ? accent : c.C(c.sk.text3), c.Px(1.5f));
+    if (over && (c.openSelectId == UiCtx::kNoId || openNow)) {
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    }
+}
+
+void SelectOverlay(UiCtx& c) {
+    if (c.openSelectId == UiCtx::kNoId) return;
+    if (!c.selectSeen) {
+        CloseSelect(c);
+        return;
+    }
+    const int n = static_cast<int>(c.selectItems.size());
+    if (n <= 0) {
+        CloseSelect(c);
+        return;
+    }
+    const int sel = std::clamp(c.selectValue, 0, n - 1);
+    c.selectValue = sel;
+    const int maxVisible = 8;
+    const int visible = std::min(n, maxVisible);
+    const float itemH = c.Px(32.f);
+    const float pad = c.Px(5.f);
+    const float gap = c.Px(6.f);
+    const float popupH = float(visible) * itemH + pad * 2.f;
+    const float maxScroll = std::max(0.f, float(n - visible) * itemH);
+    Rc popup = c.selectBox;
+    popup.a.y = c.selectBox.b.y + gap;
+    popup.b.y = popup.a.y + popupH;
+    if (popup.b.y > c.screenH - c.Px(8.f)) {
+        popup.b.y = c.selectBox.a.y - gap;
+        popup.a.y = popup.b.y - popupH;
+    }
+    if (popup.a.y < c.Px(8.f)) {
+        popup.a.y = c.Px(8.f);
+        popup.b.y = popup.a.y + popupH;
+    }
+    const float maxX = std::max(c.Px(8.f), c.screenW - popup.w() - c.Px(8.f));
+    const float nx = std::clamp(popup.a.x, c.Px(8.f), maxX);
+    const float dx = nx - popup.a.x;
+    popup.a.x += dx;
+    popup.b.x += dx;
+    c.selectPopup = popup;
+    if (c.wheel != 0.f && popup.Has(c.mouse) && maxScroll > 0.f) {
+        c.selectScroll = std::clamp(c.selectScroll - c.wheel * itemH * 2.f, 0.f, maxScroll);
+    }
+    c.selectScroll = std::clamp(c.selectScroll, 0.f, maxScroll);
+    const float innerTop = popup.a.y + pad;
+    const float innerH = popup.h() - pad * 2.f;
+    c.selectHover = -1;
+    if (popup.Has(c.mouse)) {
+        const int row = int((c.mouse.y - innerTop + c.selectScroll) / itemH);
+        if (row >= 0 && row < n) c.selectHover = row;
+    }
+    const float radius = c.Px(10.f);
+    paint::Shadow(c.dl, popup.a, popup.b, radius, Fade(c.C(c.sk.shadow), .42f), c.Px(4.f),
+                  c.Px(14.f), .65f);
+    paint::FillGrad(c.dl, popup.a, popup.b, radius,
+                    paint::MixI(c.C(c.sk.sidebar0), c.C(c.sk.card0), .55f),
+                    paint::MixI(c.C(c.sk.sidebar1), c.C(c.sk.card0), .35f));
+    paint::Stroke(c.dl, popup.a, popup.b, radius, c.C(c.sk.cardStroke), 1.f);
+    const float rowX = popup.a.x + c.Px(6.f);
+    const float rowW = popup.w() - c.Px(12.f);
+    const int first = std::clamp(int(c.selectScroll / itemH), 0, std::max(0, n - visible));
+    c.dl->PushClipRect(ImVec2(rowX, innerTop), ImVec2(rowX + rowW, innerTop + innerH), true);
+    for (int i = 0; i < visible; ++i) {
+        const int row = first + i;
+        if (row >= n) break;
+        const float y0 = innerTop + float(row) * itemH - c.selectScroll;
+        const Rc rowR(rowX, y0, rowX + rowW, y0 + itemH);
+        if (row == sel) {
+            paint::Fill(c.dl, rowR.a, rowR.b, c.Px(7.f), c.C(c.sk.accentSoft));
+        } else if (row == c.selectHover) {
+            paint::Fill(c.dl, rowR.a, rowR.b, c.Px(7.f), Fade(c.C(c.sk.field0), .8f));
+        }
+        const float maxW = rowW - c.Px(34.f);
+        if (maxW > 1.f) {
+            paint::TextClip(c.dl, c.fSm, c.Fs(12.5f),
+                            ImVec2(rowR.a.x + c.Px(10.f), rowR.c().y + c.Px(.5f)), maxW,
+                            row == sel ? c.C(c.sk.accent) : c.C(c.sk.text2),
+                            c.selectItems[static_cast<std::size_t>(row)].c_str());
+        }
+        if (row == sel) {
+            paint::DrawIcon(c.dl, paint::ICON_CHECK, ImVec2(rowR.b.x - c.Px(15.f), rowR.c().y),
+                            c.Px(10.f), c.C(c.sk.accent), c.Px(1.4f));
+        }
+    }
+    c.dl->PopClipRect();
+    if (maxScroll > 0.f) {
+        const float tx = popup.b.x - c.Px(5.f);
+        paint::Fill(c.dl, ImVec2(tx, innerTop), ImVec2(tx + c.Px(2.f), innerTop + innerH),
+                    c.Px(1.f), Fade(c.C(c.sk.divider), 1.f));
+        const float thumbH = std::max(c.Px(18.f), innerH * float(visible) / float(n));
+        const float travel = innerH - thumbH;
+        const float thumbY = innerTop + (maxScroll > 0.f ? c.selectScroll / maxScroll * travel : 0.f);
+        paint::Fill(c.dl, ImVec2(tx, thumbY), ImVec2(tx + c.Px(2.f), thumbY + thumbH),
+                    c.Px(1.f), c.C(c.sk.accent));
+    }
+    if (c.pressed) {
+        if (popup.Has(c.mouse) && c.selectHover >= 0 && c.selectHover < n) {
+            if (c.selectTarget != nullptr) *c.selectTarget = c.selectHover;
+            c.selectValue = c.selectHover;
+            CloseSelect(c);
+        } else if (!popup.Has(c.mouse)) {
+            CloseSelect(c);
+        }
+    }
+}
+
 bool Chip(UiCtx& c, int id, Rc r, bool& sel, const char* label, int icon) {
     ImDrawList* dl = c.dl;
     WState& w = c.St(id);

@@ -77,6 +77,7 @@ void Shell::ReplayEnter() {
     cx.pool.clear();
     cx.rects.clear();
     cx.activeId=UiCtx::kNoId;
+    CloseSelect(cx);
 }
 void Shell::Begin(float dt) {
     SyncPages();
@@ -118,7 +119,7 @@ bool Shell::Textbox(int id,Rc box,const char* hint,const char* def,bool secret) 
     cx.rects[id]=box;
     char* text=TextAt(id,def);
     const float page_alpha=(navSel>=0&&navSel<static_cast<int>(pageWeight.size()))?pageWeight[navSel].V(0.f):1.f;
-    const bool usable=cx.interactive&&!dialogOpen&&!entering&&page_alpha>=.999f&&cx.HitClipHas(cx.mouse);
+    const bool usable=cx.interactive&&!dialogOpen&&!entering&&page_alpha>=.999f&&cx.HitClipHas(cx.mouse)&&cx.openSelectId==UiCtx::kNoId;
     bool active=false,changed=false;
     if(usable){
         const float fs=Fs(12.5f);
@@ -198,6 +199,7 @@ void Shell::OpenDialog(int id){
     dialogs[id]=true;
     if(ImGui::GetActiveID()!=0)ImGui::ClearActiveID();
     inputFocus=-1;
+    CloseSelect(cx);
 }
 void Shell::CloseDialog(int id){
     if(id<0)return;
@@ -408,7 +410,7 @@ void Shell::DrawPage(int page) {
     }
 }
 void Shell::Draw(ImDrawList* dl) {
-    cx.dl=dl;auto& io=ImGui::GetIO();cx.mouse=io.MousePos;cx.down=ImGui::IsMouseDown(0);cx.pressed=ImGui::IsMouseClicked(0);cx.released=ImGui::IsMouseReleased(0);cx.hotId=-1;
+    cx.dl=dl;auto& io=ImGui::GetIO();cx.mouse=io.MousePos;cx.screenW=io.DisplaySize.x;cx.screenH=io.DisplaySize.y;cx.down=ImGui::IsMouseDown(0);cx.pressed=ImGui::IsMouseClicked(0);cx.released=ImGui::IsMouseReleased(0);cx.hotId=-1;cx.selectSeen=false;
     cx.wheel=io.MouseWheel;scrollCount=0;scrollDepth=0;scrollShift=0.f;cx.hitClipOn=false;cx.hitClip=Rc{};
     if(cx.pressed&&inputFocus>=0&&!RectOf(inputFocus).Has(cx.mouse)){ImGui::ClearActiveID();inputFocus=-1;}
     if(cx.pressed)cx.activeId=UiCtx::kNoId;
@@ -426,7 +428,7 @@ void Shell::Draw(ImDrawList* dl) {
         dl->PopClipRect();
     }
     cx.interactive=true;
-    if(!dialogOpen&&cx.wheel!=0.f){
+    if(!dialogOpen&&cx.openSelectId==UiCtx::kNoId&&cx.wheel!=0.f){
         for(int i=scrollCount-1;i>=0;--i){
             const ScrollView& v=scrollViews[i];
             if(!v.rect.Has(cx.mouse)||v.maxScroll<=0.f)continue;
@@ -434,6 +436,10 @@ void Shell::Draw(ImDrawList* dl) {
             st.scroll=std::clamp(st.scroll-cx.wheel*Px(46),0.f,v.maxScroll);
             break;
         }
+    }
+    if(cx.openSelectId!=UiCtx::kNoId){
+        if(dialogOpen||entering)CloseSelect(cx);
+        else SelectOverlay(cx);
     }
     if(dialogSpec.active)DrawDialog();
     if(!cx.down)cx.activeId=UiCtx::kNoId;
@@ -455,6 +461,7 @@ void Ui::toggle(int id,Rect r,bool def){if(id<0)return;Toggle(shell_->cx,id,shel
 void Ui::rowToggle(int id,float x,float y,float width,const char* label,bool def,const char* detail){if(id<0)return;shell_->RowToggle(id,x,y,width,label,shell_->BoolAt(id,def),detail);}
 void Ui::slider(int id,float x,float y,float width,const char* label,float lo,float hi,const char* unit,int precision,float def){if(id<0)return;shell_->Range(id,x,y,width,label,shell_->FloatAt(id,def),lo,hi,unit,precision);}
 void Ui::segment(int id,Rect r,int def,const char* const* items,int count){if(id<0)return;Segment(shell_->cx,id,shell_->L(r.x,r.y,r.Right(),r.Bottom()),shell_->IntAt(id,def),items,count);}
+void Ui::select(int id,Rect r,int def,const char* const* items,int count){if(id<0)return;Select(shell_->cx,id,shell_->L(r.x,r.y,r.Right(),r.Bottom()),shell_->IntAt(id,def),items,count);}
 bool Ui::button(int id,Rect r,const char* text,bool selected){if(id<0)return false;return shell_->Button(id,shell_->L(r.x,r.y,r.Right(),r.Bottom()),text,selected);}
 bool Ui::textbox(int id,Rect r,const char* hint,const char* def,bool secret){if(id<0)return false;return shell_->Textbox(id,shell_->L(r.x,r.y,r.Right(),r.Bottom()),hint,def,secret);}
 const char* Ui::text(int id) const{if(id<0)return "";return shell_->TextOf(id);}
@@ -476,12 +483,16 @@ float Ui::sliderValue(int id) const{if(id<0)return 0.f;return shell_->FloatOf(id
 void Ui::setSlider(int id,float value){if(id<0)return;shell_->FloatAt(id,0.f)=value;}
 int Ui::segmentValue(int id) const{if(id<0)return 0;return shell_->IntOf(id);}
 void Ui::setSegment(int id,int value){if(id<0)return;shell_->IntAt(id,0)=value;}
+int Ui::selectValue(int id) const{if(id<0)return 0;return shell_->IntOf(id);}
+void Ui::setSelect(int id,int value){if(id<0)return;shell_->IntAt(id,0)=value;}
+bool Ui::selectOpen(int id) const{return id>=0&&shell_->cx.openSelectId==id;}
 bool Ui::textEditing(int id) const{return id>=0&&shell_->inputFocus==id;}
 int Ui::page() const{return shell_->navSel;}
 int Ui::pageCount() const{return shell_->PageCount();}
 void Ui::goToPage(int index){
     const int count=shell_->PageCount();
     if(index<0||index>=count)return;
+    CloseSelect(shell_->cx);
     shell_->navSel=index;
 }
 void* Ui::user() const{return shell_->user;}

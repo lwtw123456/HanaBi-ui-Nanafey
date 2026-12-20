@@ -15,6 +15,12 @@ bool Slider(UiCtx& c, int id, Rc labelRow, Rc track, float& v, float vmin, float
 
 bool Segment(UiCtx& c, int id, Rc r, int& sel, const char* const* items, int n);
 
+void Select(UiCtx& c, int id, Rc r, int& sel, const char* const* items, int n);
+
+void SelectOverlay(UiCtx& c);
+
+void CloseSelect(UiCtx& c);
+
 bool Chip(UiCtx& c, int id, Rc r, bool& sel, const char* label, int icon);
 
 bool Slots(UiCtx& c, int idBase, Rc r, int& sel, int n, int cols = 6);

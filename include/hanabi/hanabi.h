@@ -47,6 +47,7 @@ public:
     void slider(int id, float x, float y, float width, const char* label, float lo, float hi,
                 const char* unit, int precision, float defaultValue);
     void segment(int id, Rect rect, int defaultValue, const char* const* items, int count);
+    void select(int id, Rect rect, int defaultValue, const char* const* items, int count);
     bool button(int id, Rect rect, const char* text, bool selected = false);
     bool textbox(int id, Rect rect, const char* hint = nullptr, const char* defaultValue = "",
                  bool secret = false);
@@ -67,6 +68,9 @@ public:
     void setSlider(int id, float value);
     int segmentValue(int id) const;
     void setSegment(int id, int value);
+    int selectValue(int id) const;
+    void setSelect(int id, int value);
+    bool selectOpen(int id) const;
     bool textEditing(int id) const;
     int page() const;
     int pageCount() const;

@@ -2,7 +2,9 @@
 
 #include <cfloat>
 #include <limits>
+#include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "core/spring.h"
 #include "imgui.h"
@@ -100,6 +102,18 @@ struct UiCtx {
     std::unordered_map<int, Rc> rects;
     Rc      hitClip{};
     bool    hitClipOn = false;
+    int     openSelectId = kNoId;
+    int     selectHover = -1;
+    int*    selectTarget = nullptr;
+    int     selectCount = 0;
+    int     selectValue = 0;
+    float   selectScroll = 0.f;
+    bool    selectSeen = false;
+    Rc      selectBox{};
+    Rc      selectPopup{};
+    std::vector<std::string> selectItems;
+    float   screenW = 1050.f;
+    float   screenH = 680.f;
 
     float Px(float v) const { return v * sc; }
     float Fs(float v) const { return v * sc * textScale; }
@@ -123,11 +137,12 @@ struct UiCtx {
     bool HitClipHas(ImVec2 p) const { return !hitClipOn || hitClip.Has(p); }
 
     bool Hover(const Rc& r) const {
+        if (openSelectId != kNoId) return false;
         return interactive && HitClipHas(mouse) && r.Has(mouse);
     }
 
     bool Claim(int id, const Rc& r) {
-        if (!interactive || id == kNoId) return false;
+        if (!interactive || id == kNoId || openSelectId != kNoId) return false;
         rects[id] = r;
         const bool over = HitClipHas(mouse) && r.Has(mouse);
         if (over) hotId = id;

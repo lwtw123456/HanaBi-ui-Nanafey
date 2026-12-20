@@ -15,6 +15,7 @@ set(NANAFEY_LIB_SOURCES
   src/ui/ornaments.cpp
   src/gfx/texture.cpp
   src/gfx/background.cpp
+  src/gfx/video_motion.cpp
   src/characters/characters.cpp
   src/characters/nanafey/nanafey_intro.cpp
   src/characters/nanafey/nanafey_ui.cpp
@@ -125,4 +126,9 @@ target_link_libraries(HanaBi-ui-Nanafey PUBLIC
   shell32
   ole32
   windowscodecs
+  shlwapi
+  oleaut32
+  mfplat
+  mf
+  mfuuid
 )
